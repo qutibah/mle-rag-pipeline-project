@@ -25,6 +25,7 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = ["slow: uses the real embedding model (deselect with -m 'not slow')"]
 
 [tool.uv]
 required-version = ">=0.13.5"
