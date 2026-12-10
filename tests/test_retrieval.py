@@ -4,35 +4,11 @@ Most tests use a tiny bag-of-words embedder so they run instantly without
 downloading a model. One test (marked ``slow``) checks the real MiniLM index.
 """
 
-import re
-
-import numpy as np
 import pytest
 
-from src.ingestion import Chunk, build_chunks
+from src.ingestion import build_chunks
 from src.retrieval import VectorIndex, build_index
-
-
-class KeywordEmbedder:
-    """Deterministic fake: one dimension per vocabulary word, unit-normalised."""
-
-    def __init__(self, vocabulary: list[str]):
-        self.vocabulary = vocabulary
-        self.dimension = len(vocabulary)
-
-    def encode(self, texts: list[str]) -> np.ndarray:
-        vectors = np.zeros((len(texts), self.dimension), dtype=np.float32)
-        for row, text in enumerate(texts):
-            words = re.findall(r"[a-z]+", text.lower())
-            for col, term in enumerate(self.vocabulary):
-                vectors[row, col] = words.count(term)
-            norm = np.linalg.norm(vectors[row])
-            vectors[row] = vectors[row] / norm if norm else vectors[row]
-        return vectors
-
-
-def make_chunk(doc_id: str, text: str, position: int = 0) -> Chunk:
-    return Chunk(f"{doc_id}#{position}", doc_id, doc_id.title(), position, text)
+from tests.conftest import KeywordEmbedder, make_chunk
 
 
 @pytest.fixture
@@ -54,7 +30,7 @@ def test_search_returns_best_match_first_with_metadata(small_index):
     assert hits[0].document_id == "account"
     assert hits[0].chunk_id == "account#0"
     assert hits[0].title == "Account"
-    assert hits[0].text == "password reset link"
+    assert hits[0].text == "Account\n\npassword reset link"
     assert hits[0].score >= hits[1].score
 
 
