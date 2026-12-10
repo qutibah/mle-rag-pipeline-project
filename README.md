@@ -134,6 +134,22 @@ code .
 
 If you create a notebook to explore the data, select the Python environment created by `uv sync` as the kernel.
 
+## Running This Project
+
+After `uv sync` and creating `.env` (steps 4–5 above), run every command from the project root. The first run downloads the pinned MiniLM model; later runs reuse the Hugging Face cache. With no API key in `.env`, generation uses the deterministic extractive mode.
+
+| Step | Command | What it does |
+|---|---|---|
+| Ingest | `uv run python -m src.ingestion` | Loads `data/knowledge_base/`, prints the chunk count and a sample chunk with its metadata. |
+| Index | `uv run python -m src.retrieval` | Rebuilds the Qdrant index from the sources and saves it to `storage/qdrant`. |
+| Search | `uv run python -m src.retrieval "How do I reset my password?" --top-k 3` | Rebuilds the index, then shows the top-k chunks and their scores. |
+| Answer | `uv run python -m src.generation "How do I reset my password?"` | Full pipeline: retrieve, apply the threshold, generate a cited answer or abstain. |
+| Calibrate | `uv run python -m src.evaluation --sweep` | Threshold sweep on `calibration.json`. |
+| Evaluate | `uv run python -m src.evaluation` | Runs every case in `questions.json` and writes `reports/evaluation_results.md` and `.json`. |
+| Test | `uv run pytest` | Runs the test suite (`uv run pytest -m "not slow"` skips the test that loads the real model). |
+
+Settings (`TOP_K`, `MIN_SCORE`, model, provider keys) come from `.env`; see [.env.example](.env.example). The chosen settings, metrics and failure analysis are in [reports/evaluation_report.md](reports/evaluation_report.md).
+
 ## Reference Solution
 
 This repository includes a complete local reference implementation in [solution/](solution/).

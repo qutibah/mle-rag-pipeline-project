@@ -25,6 +25,7 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]  # solution/ is the reference implementation, not ours
 markers = ["slow: uses the real embedding model (deselect with -m 'not slow')"]
 
 [tool.uv]
