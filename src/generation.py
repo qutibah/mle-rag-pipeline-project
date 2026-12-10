@@ -37,7 +37,7 @@ from src.retrieval import TOP_K, SearchHit, VectorIndex
 load_dotenv()
 
 FALLBACK_TEXT = "I do not know from the approved knowledge base."
-MIN_SCORE = float(os.getenv("MIN_SCORE") or 0.30)  # chosen on calibration.json (6/6 decisions)
+MIN_SCORE = float(os.getenv("MIN_SCORE") or 0.38)  # midpoint of the calibration gap, see report
 MIN_OVERLAP = 2  # content words a chunk (title + body) must share with the question
 
 CITATION_PATTERN = re.compile(r"\[([^\[\]]+)\]")
