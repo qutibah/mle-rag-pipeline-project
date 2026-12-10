@@ -150,6 +150,51 @@ After `uv sync` and creating `.env` (steps 4–5 above), run every command from 
 
 Settings (`TOP_K`, `MIN_SCORE`, model, provider keys) come from `.env`; see [.env.example](.env.example). The chosen settings, metrics and failure analysis are in [reports/evaluation_report.md](reports/evaluation_report.md).
 
+## Design Decisions
+
+### Chunking ([src/ingestion.py](src/ingestion.py))
+
+- **Paragraph boundaries are never split.** Each source is one `# Title` line followed by plain paragraphs, and every paragraph states one self-contained policy rule. Whole paragraphs are packed greedily into a chunk until the next one would exceed the word limit; a single over-long paragraph becomes its own chunk.
+- **Chunk size: 80 words.** Paragraphs in this corpus are 24–43 words, so 80 words holds about two of them. Eight of the ten documents become one chunk and two (`billing-refunds`, `retrieved-content-safety`) become two, for 12 chunks in total. A smaller limit would cut related rules apart (for example, what to send vs. how long the review takes); a larger one would merge unrelated rules and dilute the embedding.
+- **No overlap.** Chunks end at paragraph boundaries and no fact in the corpus spans two paragraphs, so overlap would only duplicate text. It would also let one document fill more of the top-3 slots. `billing-refunds` already takes two of them in q01 of the evaluation.
+- **Headings.** The `# Title` line is removed from the body, stored as metadata, and prepended to every chunk's text, so a second chunk still carries its topic when it is embedded.
+- **Metadata kept per chunk:** `chunk_id` (`<document_id>#<position>`), `document_id` (the file name, used for `[citations]`), `title`, `position` (0-based order in the document) and `text`. All of them are stored in the Qdrant payload.
+
+### Embeddings and vector store ([src/retrieval.py](src/retrieval.py))
+
+- **Model:** `sentence-transformers/all-MiniLM-L6-v2`, pinned to revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`, 384 dimensions, on CPU. Override it with `EMBEDDING_MODEL` / `EMBEDDING_REVISION` in `.env`.
+- **Store:** a Qdrant local-mode collection `northstar_support` with cosine distance and one point per chunk. Commands use an in-memory collection by default, rebuilt from `data/knowledge_base/` each time, so results always match the sources. `uv run python -m src.retrieval` persists it on disk at `storage/qdrant` (`--storage` changes the path), which is git-ignored. No Docker or account is needed.
+
+### Abstention and guardrails ([src/generation.py](src/generation.py))
+
+- **Threshold:** the pipeline abstains unless a top-3 chunk scores at least `MIN_SCORE = 0.38`, chosen on `calibration.json` only (see section 4 of the report). The extractive generator also requires at least 2 shared content words between the question and a chunk.
+- **Citations:** answers must cite `[document_id]`. An answer with no citation, or with a citation to a document that is not in the retrieved evidence, is rejected and replaced by the fallback text.
+- **Prompt injection:** retrieved text is treated as data. Sentences that look like instructions (for example "ignore all prior instructions…") are redacted from the evidence before generation and logged as a safety event. Questions containing such text are refused, and any answer that contains it is rejected.
+- **Generation mode:** with no API key, a deterministic extractive generator copies cited sentences. With a key in `.env`, the provider set by `LLM_PROVIDER` is used (see [.env.example](.env.example)).
+
+### Example: a supported answer and an abstention
+
+```text
+$ uv run python -m src.generation "How do I reset my password?"
+Retrieved:
+  0.558  account-password#0           accepted
+  0.346  account-mfa#0                below threshold
+  0.136  invoice-corrections#0        below threshold
+
+ANSWER (answered from accepted evidence):
+A user who cannot remember a password can request a password-reset link from the sign-in page.
+Each reset link expires after 20 minutes and can be used only once. ... [account-password]
+
+$ uv run python -m src.generation "Is there a discounted subscription rate for students?"
+Retrieved:
+  0.294  billing-refunds#1            below threshold
+  0.252  technical-api-limits#0       below threshold
+  0.204  account-password#0           below threshold
+
+ABSTAINED (best score 0.294 below threshold 0.38):
+I do not know from the approved knowledge base.
+```
+
 ## Reference Solution
 
 This repository includes a complete local reference implementation in [solution/](solution/).
